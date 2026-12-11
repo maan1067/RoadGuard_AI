@@ -1,6 +1,6 @@
 # RoadGuard AI
 
-An educational computer vision project for detecting **road cracks** and **potholes** in still images. It includes a Streamlit interface, a FastAPI endpoint, YOLOv8 training utilities, and a clearly labelled OpenCV demo fallback.
+An educational computer vision project for detecting **road cracks** and **potholes** in images, recorded videos, and a live camera stream. It includes a Streamlit interface, a FastAPI endpoint, YOLOv8 training utilities, and a clearly labelled OpenCV demo fallback.
 
 The repository includes a small baseline model at `models/best.pt`, so the app uses YOLO automatically after installation. See [README_AR.md](README_AR.md) for the Arabic guide and [the project report](docs/PROJECT_REPORT_AR.md) for the experiment details.
 
@@ -18,7 +18,7 @@ python -m venv .venv
 
 On macOS/Linux, activate `.venv` and run `pip install -r requirements.txt` followed by `streamlit run app.py`.
 
-Open the local URL printed by Streamlit and upload a JPG, PNG, or WEBP road image. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
+Open the local URL printed by Streamlit and choose **Image**, **Recorded video**, or **Live camera**. Upload a JPG, PNG, or WEBP image, or a supported video (MP4, MOV, AVI, MKV, or WebM). Video analysis samples frames and exports a silent annotated GIF. The live camera asks for browser permission and works on localhost or over HTTPS. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
 
 ## Train a stronger model
 
