@@ -2,7 +2,7 @@
 
 An educational computer vision project for detecting **road cracks** and **potholes** in images, recorded videos, and a live camera stream. It includes a Streamlit interface, a FastAPI endpoint, YOLOv8 training utilities, and a clearly labelled OpenCV demo fallback.
 
-The repository includes a small baseline model at `models/best.pt`, so the app uses YOLO automatically after installation. See [README_AR.md](README_AR.md) for the Arabic guide and [the project report](docs/PROJECT_REPORT_AR.md) for the experiment details.
+The repository includes `models/road_damage_yolo26s.pt` as its default detector and retains `models/best.pt` as a baseline fallback. The candidate model uses four RDD classes mapped to the app categories: D00/D10/D20 to cracks and D40 to potholes. See [README_AR.md](README_AR.md) for the Arabic guide and [the project report](docs/PROJECT_REPORT_AR.md) for the experiment details.
 
 > This is a college prototype, not a road-safety or infrastructure inspection system. Its baseline scores are low and detections need human review.
 
@@ -69,14 +69,14 @@ The included weights were trained for 10 epochs on 570 training images (20% of t
 | mAP@50 | 0.155 |
 | mAP@50:95 | 0.059 |
 
-The app defaults to a 0.35 confidence threshold to filter some low-confidence false alarms. Raising the threshold can reduce false positives while missing real damage; it does not retrain the model or improve mAP. Better accuracy requires more diverse labelled images and a fresh evaluation on a held-out test split.
+The app defaults to 0.15 confidence with YOLO26s to retain weaker predictions; this can increase false positives, so adjust the slider for each clip. The baseline defaults to 0.35. Raising the threshold can reduce false positives while missing real damage; it does not retrain the model or improve mAP. Better accuracy requires more diverse labelled images and a fresh evaluation on a held-out test split.
 
 These are honest baseline measurements, not target performance. Crack recall is especially low. The project report includes per-class results, limitations, and future work.
 
 ## Data, model, and licensing
 
 - Training images are not included. The Egypt export and its labels are available from [Hanno100 on Hugging Face](https://huggingface.co/datasets/Hanno100/RoadDamageDetection-Egypt). Credit the source and follow the dataset/export's terms before redistributing data or derived artifacts.
-- The supplied YOLO model and project are released under **AGPL-3.0**. Ultralytics states that its YOLO code and trained weights are covered by AGPL-3.0 for its open-source licensing route; see the [Ultralytics license guidance](https://www.ultralytics.com/license).
+- The default `YOLO26s RDD-FRDC Distilled v2` checkpoint is from [TamAko783 on Hugging Face](https://huggingface.co/TamAko783/YOLO26s_RDD_FRDC_Distilled_v2), released under AGPL-3.0. Its model card reports self-reported validation metrics on a separate combined dataset; those numbers are not an evaluation of this project’s Egyptian dashcam clips. See [DATASET_ATTRIBUTION.md](DATASET_ATTRIBUTION.md). The project and Ultralytics use the **AGPL-3.0** open-source route. Ultralytics states that its YOLO code and trained weights are covered by AGPL-3.0 for its open-source licensing route; see the [Ultralytics license guidance](https://www.ultralytics.com/license).
 - Dataset metadata differs between the Hugging Face page and the archive's Roboflow YAML. See [DATASET_ATTRIBUTION.md](DATASET_ATTRIBUTION.md) and confirm the applicable dataset terms before redistributing the checkpoint.
 - The OpenCV fallback is a thresholding heuristic. It can confuse shadows, pavement joints, or markings with damage; it is not a trained model.
 

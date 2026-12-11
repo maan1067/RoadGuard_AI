@@ -7,7 +7,7 @@ from io import BytesIO
 import streamlit as st
 from PIL import Image
 
-from detector import MODEL_PATH, predict
+from detector import DEFAULT_CONFIDENCE, MODEL_NAME, MODEL_PATH, predict
 from video_support import live_frame_callback, process_video
 from vision_utils import annotate
 
@@ -20,14 +20,14 @@ with st.sidebar:
     st.header("الإعدادات")
     engine = st.selectbox(
         "محرك الكشف", ["auto", "yolo", "opencv"],
-        format_func=lambda x: {"auto": "تلقائي", "yolo": "YOLOv8 مدرّب", "opencv": "OpenCV تجريبي"}[x],
+        format_func=lambda x: {"auto": "تلقائي", "yolo": "YOLO مدرّب", "opencv": "OpenCV تجريبي"}[x],
     )
     confidence = st.slider(
-        "حد الثقة (YOLO)", 0.10, 0.95, 0.35 if MODEL_PATH.exists() else 0.45, 0.05,
+        "حد الثقة (YOLO)", 0.05, 0.95, DEFAULT_CONFIDENCE if MODEL_PATH.exists() else 0.45, 0.05,
         help="رفع الحد يقلل الإنذارات الكاذبة عادةً، لكنه قد يفوّت أضراراً واضحة بصعوبة.",
     )
     if MODEL_PATH.exists():
-        st.success("نموذج YOLO مدرّب متاح — هذه نسخة أولية راجع نتائجها")
+        st.success(f"النموذج المتاح: {MODEL_NAME} — نسخة أولية، راجع النتائج")
     else:
         st.info("لم تُضف أوزاناً مدرّبة؛ التلقائي يستخدم وضع OpenCV التجريبي.")
 

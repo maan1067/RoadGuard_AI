@@ -25,7 +25,7 @@ def _predict_batch_safely(images: list[Image.Image], engine: str, confidence: fl
 
 
 def process_video(
-    video_bytes: bytes,
+    video_bytes: bytes | Path,
     suffix: str,
     engine: str,
     confidence: float,
@@ -41,9 +41,12 @@ def process_video(
     render_capture: cv2.VideoCapture | None = None
     output_container = None
     try:
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
-            temp_file.write(video_bytes)
-            temp_path = temp_file.name
+        if isinstance(video_bytes, Path):
+            temp_path = str(video_bytes.resolve())
+        else:
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
+                temp_file.write(video_bytes)
+                temp_path = temp_file.name
 
         capture = cv2.VideoCapture(temp_path)
         if not capture.isOpened():
@@ -196,7 +199,7 @@ def process_video(
             render_capture.release()
         if output_container is not None:
             output_container.close()
-        if temp_path:
+        if temp_path and not isinstance(video_bytes, Path):
             Path(temp_path).unlink(missing_ok=True)
         if output_path:
             Path(output_path).unlink(missing_ok=True)

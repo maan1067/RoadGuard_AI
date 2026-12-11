@@ -10,7 +10,11 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-MODEL_PATH = ROOT / "models" / "best.pt"
+CANDIDATE_MODEL_PATH = ROOT / "models" / "road_damage_yolo26s.pt"
+BASELINE_MODEL_PATH = ROOT / "models" / "best.pt"
+MODEL_PATH = CANDIDATE_MODEL_PATH if CANDIDATE_MODEL_PATH.exists() else BASELINE_MODEL_PATH
+MODEL_NAME = "YOLO26s RDD-FRDC" if MODEL_PATH == CANDIDATE_MODEL_PATH else "YOLOv8 baseline"
+DEFAULT_CONFIDENCE = 0.15 if MODEL_PATH == CANDIDATE_MODEL_PATH else 0.35
 CLASS_NAMES = {0: "pothole", 1: "crack"}
 
 
@@ -43,17 +47,24 @@ def _decode_yolo_result(result: Any, image: Image.Image) -> list[dict[str, Any]]
                                     result.boxes.conf.cpu().numpy(),
                                     result.boxes.cls.cpu().numpy()):
         x1, y1, x2, y2 = map(int, row)
-        name = names.get(int(class_id), CLASS_NAMES.get(int(class_id), f"class_{int(class_id)}"))
-        detections.append(_box(x1, y1, x2, y2, str(name), float(score), width, height, "YOLOv8"))
+        name = str(names.get(int(class_id), CLASS_NAMES.get(int(class_id), f"class_{int(class_id)}")))
+        normalized = name.lower()
+        if "pothole" in normalized or "d40" in normalized:
+            label = "pothole"
+        elif "crack" in normalized or any(code in normalized for code in ("d00", "d10", "d20")):
+            label = "crack"
+        else:
+            label = CLASS_NAMES.get(int(class_id), name)
+        detections.append(_box(x1, y1, x2, y2, label, float(score), width, height, MODEL_NAME))
     return detections
 
 
-def detect_yolo_batch(images: list[Image.Image], model_path: Path = MODEL_PATH,
-                      confidence: float = 0.35, batch_size: int = 8,
+def detect_yolo_batch(images: list[Image.Image], model_path: Path | None = None,
+                      confidence: float = DEFAULT_CONFIDENCE, batch_size: int = 8,
                       image_size: int = 640) -> list[list[dict[str, Any]]]:
     if not images:
         return []
-    resolved = model_path.resolve()
+    resolved = (model_path or MODEL_PATH).resolve()
     stat = resolved.stat()
     model = _load_yolo_model(str(resolved), stat.st_mtime_ns, stat.st_size)
     # Ultralytics treats NumPy arrays as BGR, while PIL images are RGB.
@@ -64,8 +75,8 @@ def detect_yolo_batch(images: list[Image.Image], model_path: Path = MODEL_PATH,
     return [_decode_yolo_result(result, image) for result, image in zip(results, images)]
 
 
-def detect_yolo(image: Image.Image, model_path: Path = MODEL_PATH,
-                confidence: float = 0.35) -> list[dict[str, Any]]:
+def detect_yolo(image: Image.Image, model_path: Path | None = None,
+                confidence: float = DEFAULT_CONFIDENCE) -> list[dict[str, Any]]:
     return detect_yolo_batch([image], model_path=model_path, confidence=confidence)[0]
 
 
@@ -103,14 +114,14 @@ def _prediction_result(image: Image.Image, detections: list[dict[str, Any]], use
         summary[item["label"]] = summary.get(item["label"], 0) + 1
     return {
         "image_size": {"width": image.width, "height": image.height},
-        "engine": "YOLOv8" if use_yolo else "OpenCV demo heuristic",
+        "engine": MODEL_NAME if use_yolo else "OpenCV demo heuristic",
         "detections": detections,
         "summary": summary,
         "warning": None if use_yolo else "نتائج تجريبية توضيحية وليست تنبؤاً بنموذج مدرّب.",
     }
 
 
-def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: float = 0.35,
+def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: float = DEFAULT_CONFIDENCE,
                   batch_size: int = 8, image_size: int = 640) -> list[dict[str, Any]]:
     if engine not in {"auto", "yolo", "opencv"}:
         raise ValueError("engine must be auto, yolo, or opencv")
@@ -128,5 +139,5 @@ def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: f
             for image, detections in zip(images, detections_batch)]
 
 
-def predict(image: Image.Image, engine: str = "auto", confidence: float = 0.35) -> dict[str, Any]:
+def predict(image: Image.Image, engine: str = "auto", confidence: float = DEFAULT_CONFIDENCE) -> dict[str, Any]:
     return predict_batch([image], engine=engine, confidence=confidence)[0]
