@@ -90,12 +90,18 @@ elif mode == "فيديو مسجل":
         with options_right:
             max_seconds = st.select_slider("مدة التحليل من بداية الفيديو (ثانية)",
                                            options=[10, 20, 30, 60, 120], value=20)
+        image_size = st.selectbox(
+            "دقة فحص الإطار",
+            [640, 480], index=0,
+            format_func=lambda value: "640 تفصيلي (أدق وقد يستغرق وقتًا أطول)" if value == 640 else "480 سريع",
+            help="اختر 640 للمقاطع التي يفوّت فيها النموذج التلف الكبير أو التفاصيل؛ اختر 480 لتحليل أسرع.",
+        )
         show_original = st.checkbox("عرض الفيديو الأصلي", value=False)
         if show_original:
             st.video(video_bytes)
         st.caption("الناتج فيديو MP4 صامت وسلس. افتراضياً نفحص إطارين في الثانية على دقة أقل لتخفيف الحمل؛ زوّد المعدل لفحص أكثر تفصيلاً لكنه أبطأ.")
         analysis_key = sha256(
-            f"{video_key}:{engine}:{confidence}:{sample_fps}:{max_seconds}".encode("utf-8")
+            f"{video_key}:{engine}:{confidence}:{sample_fps}:{max_seconds}:{image_size}".encode("utf-8")
         ).hexdigest()
         if st.button("حلل الفيديو", type="primary"):
             progress = st.progress(0.0, text="جاري تحليل الفيديو...")
@@ -104,6 +110,7 @@ elif mode == "فيديو مسجل":
                     video_bytes, "." + uploaded_video.name.rsplit(".", 1)[-1].lower(),
                     engine, confidence, sample_fps, max_seconds,
                     progress_callback=lambda value: progress.progress(value, text="جاري تحليل الفيديو..."),
+                    image_size=image_size,
                 )
                 st.session_state["roadguard_video_result"] = {
                     "key": analysis_key, "video_mp4": video_mp4, "stats": stats, "per_frame": per_frame,
@@ -128,6 +135,7 @@ elif mode == "فيديو مسجل":
                 column.metric(f"{CLASS_LABELS_AR.get(class_key, class_key)} في الإطارات",
                               stats["detections_by_class"].get(class_key, 0))
             st.caption("الأعداد تجمع ظهور كل نوع في الإطارات المحللة؛ لا تمثل عدد مواقع الضرر الفريدة.")
+            st.caption(f"دقة تحليل الإطار: {stats['image_size']}px؛ رفعها قد يُظهر تفاصيل أكثر لكنه أبطأ.")
             st.download_button("تنزيل الفيديو الناتج (MP4)", data=saved["video_mp4"],
                                file_name="roadguard_video_result.mp4", mime="video/mp4")
             with st.expander("عدد المناطق في كل إطار"):

@@ -19,9 +19,10 @@ from vision_utils import annotate
 _INFERENCE_LOCK = threading.Lock()
 
 
-def _predict_batch_safely(images: list[Image.Image], engine: str, confidence: float) -> list[dict]:
+def _predict_batch_safely(images: list[Image.Image], engine: str, confidence: float,
+                          image_size: int = 480) -> list[dict]:
     with _INFERENCE_LOCK:
-        return predict_batch(images, engine=engine, confidence=confidence, batch_size=8, image_size=480)
+        return predict_batch(images, engine=engine, confidence=confidence, batch_size=8, image_size=image_size)
 
 
 def process_video(
@@ -32,6 +33,7 @@ def process_video(
     sample_fps: int,
     max_seconds: int,
     progress_callback: Callable[[float], None] | None = None,
+    image_size: int = 480,
 ) -> tuple[bytes, dict, list[dict]]:
     """Return a silent H.264 MP4 with smooth playback and sampled detections."""
     started = time.perf_counter()
@@ -71,7 +73,8 @@ def process_video(
         def analyze_batch() -> None:
             if not batch_images:
                 return
-            predictions = _predict_batch_safely(batch_images, engine=engine, confidence=confidence)
+            predictions = _predict_batch_safely(batch_images, engine=engine, confidence=confidence,
+                                                image_size=image_size)
             for frame_index, result in zip(batch_indices, predictions):
                 detections = result["detections"]
                 detections_by_frame[frame_index] = detections
@@ -186,6 +189,7 @@ def process_video(
             "output_frames": encoded_index,
             "video_seconds_analyzed": round(frame_index / source_fps, 2),
             "sample_fps": sample_fps,
+            "image_size": image_size,
             "output_fps": round(float(output_fps), 2),
             "detections_by_class": dict(label_counts),
             "total_detections_across_frames": sum(x["detections"] for x in per_frame),
