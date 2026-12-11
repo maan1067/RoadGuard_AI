@@ -1,1 +1,2 @@
 `best.pt` is the trained baseline shipped with this project. Running `train.py` replaces it with the best checkpoint from the new training run. The app loads this file automatically.
+Optional trained pothole segmentation weights are loaded automatically from `road_damage_pothole_seg.pt` when present. Train them using `train_pothole_seg_in_colab.ipynb`; the dataset and checkpoint are not bundled in this repository.

@@ -4,6 +4,8 @@ An educational computer vision project for detecting **potholes**, **longitudina
 
 The repository includes `models/road_damage_yolo26s.pt` as its default detector and retains the project's two-class `models/best.pt` as a fallback. The default model's four labels remain distinct in the app: D00 longitudinal crack, D10 transverse crack, D20 alligator cracking, and D40 pothole. The included converter and short baseline-training path still merge the three crack types into one class; see the Arabic guide before training that fallback. See [README_AR.md](README_AR.md) and [the project report](docs/PROJECT_REPORT_AR.md) for details.
 
+An optional pothole segmentation checkpoint can be placed at `models/road_damage_pothole_seg.pt`. When present, RoadGuard uses its pixel mask to outline potholes while keeping the default detector for cracks. Train that checkpoint with [the Colab notebook](train_pothole_seg_in_colab.ipynb); it uses the paired RGB/mask video dataset and reports metrics on the held-out test split. The source videos are top-down close-ups, so evaluation on dashcam footage is still required.
+
 > This is a college prototype, not a road-safety or infrastructure inspection system. Its baseline scores are low and detections need human review.
 
 ## Quick start
@@ -49,6 +51,19 @@ python train.py --data data/rdd.yaml --epochs 50 --imgsz 640 --batch 16 --eval-s
 ```
 
 The converter accepts the nested `train/annotations/xmls` and `train/images` layout. Use `--copy-images` if hard links are unavailable. Keep the test split separate from training and tuning.
+
+### Train pothole segmentation
+
+The [Mendeley Pothole Videos v3 dataset](https://data.mendeley.com/datasets/5bwfg4v4cd/3) contains 619 paired RGB and binary-mask videos (CC BY 4.0). The included [Colab notebook](train_pothole_seg_in_colab.ipynb) downloads the archive in Colab, samples one frame in four, converts white pothole masks into polygon labels, and preserves the original train/validation/test split. It fine-tunes YOLO26s-seg and evaluates against the held-out test group. The local machine does not need the 1.03 GB archive or a GPU.
+
+To prepare and train manually after obtaining the dataset archive:
+
+```powershell
+python prepare_pothole_seg.py --source "C:/datasets/pothole_video.zip" --output dataset/pothole_seg --stride 4
+python train_pothole_seg.py --data dataset/pothole_seg/data.yaml --model yolo26s-seg.pt --epochs 80 --imgsz 640 --batch 4 --device 0
+```
+
+The segmentation weight is not bundled. Copy the trained `road_damage_pothole_seg.pt` to `models/` and restart the app. Credit the dataset in presentations and review `DATASET_ATTRIBUTION.md` for citation and license terms.
 
 To train the four damage types separately, convert the Pascal VOC annotations in four-class mode. The output order is D00 longitudinal crack, D10 transverse crack, D20 alligator cracking, and D40 pothole. Start from the supplied four-class model and save a separate fine-tuned checkpoint; after it exists, the app prefers it automatically:
 

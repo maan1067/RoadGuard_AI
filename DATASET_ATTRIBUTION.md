@@ -10,6 +10,12 @@ The Hugging Face repository metadata and the `data.yaml` inside the archive stat
 
 The project's AGPL-3.0 license covers this software and the Ultralytics YOLO model under the open-source licensing route; it does not replace the dataset's terms. See [LICENSE](LICENSE) and the [Ultralytics license guidance](https://www.ultralytics.com/license).
 
+## Pothole segmentation training data
+
+The optional `models/road_damage_pothole_seg.pt` checkpoint is intended to be trained from [Pothole Videos, Version 3](https://data.mendeley.com/datasets/5bwfg4v4cd/3), DOI `10.17632/5bwfg4v4cd.3`, by Muhammad Ihsan, Muhammad Alfian Amrizal, and Agus Harjoko (2024). The dataset contains 619 paired RGB and pixel-mask videos (train/validation/test) and is listed as CC BY 4.0. Its source paper states the masks use white for pothole and black for non-pothole. The Colab notebook samples frames while retaining the provided video-level splits.
+
+Suggested citation: M. Ihsan, M. A. Amrizal, and A. Harjoko, “A pothole video dataset for semantic segmentation,” *Data in Brief*, vol. 53, 2024, DOI: [10.1016/j.dib.2024.110131](https://doi.org/10.1016/j.dib.2024.110131). Credit the dataset and license in reports or presentations. The dataset archive and resulting weights are not included in this repository.
+
 
 ## Default YOLO26s checkpoint
 

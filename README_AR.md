@@ -40,7 +40,9 @@ roadguard-ai/
 ├── app.py                  # واجهة رفع الصور وعرض الصناديق والنتائج
 ├── api.py                  # REST API اختياري عبر FastAPI
 ├── detector.py             # كشف YOLO وبديل OpenCV
-├── train.py                # تدريب YOLOv8 على بياناتك
+├── train.py                # تدريب YOLO للكشف عن الشقوق والحفر
+├── prepare_pothole_seg.py   # تجهيز فيديوهات RGB والأقنعة للتقسيم
+├── train_pothole_seg.py     # تدريب وتقييم نموذج تقسيم الحفر
 ├── convert_rdd.py           # تحويل علامات RDD2022 من VOC إلى YOLO وفئتين
 ├── prepare_dataset.py       # فحص تقسيمات YOLO وتقرير الفئات
 ├── requirements.txt
@@ -52,7 +54,7 @@ roadguard-ai/
 └── LICENSE                 # AGPL-3.0
 ```
 
-## تدريب النموذج
+## تدريب كشف التلف
 
 النسخة الجاهزة تستخدم عينة من مجموعة طرق مصرية بصيغة YOLO. لإعادة تدريبها كاملاً، نزّل [مجموعة البيانات](https://huggingface.co/datasets/Hanno100/RoadDamageDetection-Egypt) وفكها بحيث يظهر المجلد `dataset/RDD.v8i.yolov8/` بجوار ملفات المشروع. الدفتر `train_in_colab.ipynb` يشرح التدريب الكامل على Google Colab لمن يفضل GPU سحابياً.
 
@@ -81,6 +83,14 @@ python train.py --data data/rdd_4class.yaml --weights models/road_damage_yolo26s
 ```
 
 استخدم GPU لتقليل وقت التدريب. هذه الخطوات تجهز التدريب فقط؛ لم ندرب بعد أوزانًا مخصصة على بيانات المشروع. عند إنشاء `models/road_damage_4class.pt` سيختاره التطبيق تلقائيًا بعد إعادة تشغيله.
+
+### تحسين تحديد حدود الحفرة
+
+الكاشف الحالي يرسم صناديق، لذلك قد يحدد جزءًا من حفرة كبيرة أو يلتبس عليه الحصى. أضفنا نموذج **Segmentation** اختياريًا يرسم منطقة الحفرة نفسها من أقنعة الفيديو. يحتاج التدريب إلى GPU ومساحة كبيرة، لذلك استخدم الدفتر `train_pothole_seg_in_colab.ipynb` في Google Colab بدل تنزيل الأرشيف إلى جهازك. بيانات Mendeley مضغوطة بحجم يقارب 1.03 GB، والدفتر ينزّلها مباشرة إلى Colab، يحافظ على تقسيم train/val/test الأصلي، يأخذ إطارًا كل أربع إطارات، ويدرّب YOLO26s-seg ثم يقيسه على test المحجوب.
+
+خطوات التشغيل: افتح [دفتر التدريب في Google Colab](https://colab.research.google.com/github/maan1067/RoadGuard_AI/blob/main/train_pothole_seg_in_colab.ipynb)، اختر GPU من إعدادات Runtime، ثم شغّل الخلايا بالترتيب. عند انتهاء التدريب نزّل `road_damage_pothole_seg.pt` وضعه في `models/` بهذا الاسم. بعد إعادة تشغيل التطبيق، سيستخدم قناع التقسيم للحفر مع كاشف الشقوق الحالي. يلزم تنزيل مكتبات OpenCV وUltralytics في Colab إذا طلب الدفتر ذلك.
+
+هذه البيانات مصورة من أعلى قرب الحفرة؛ لذلك يتوقع أن يكون التحسن أوضح على هذا النوع من المقاطع، ولا يثبت وحده الدقة على فيديوهات الداش كام. راجع مقاييس test ومقاطع لم تدخل التدريب قبل إعلان تحسن الدقة. راجع [DATASET_ATTRIBUTION.md](DATASET_ATTRIBUTION.md) لنسبة البيانات وترخيص CC BY 4.0.
 
 لإعادة التدريب على كامل البيانات أو تجربة إعدادات أخرى:
 

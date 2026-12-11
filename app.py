@@ -36,7 +36,8 @@ with st.sidebar:
         help="رفع الحد يقلل الإنذارات الكاذبة عادةً، لكنه قد يفوّت أضراراً واضحة بصعوبة.",
     )
     if MODEL_PATH.exists():
-        st.success(f"النموذج المتاح: {MODEL_NAME} — نسخة أولية، راجع النتائج")
+        segment_note = " + تقسيم الحفرة" if (MODEL_PATH.parent / "road_damage_pothole_seg.pt").is_file() else ""
+        st.success(f"النموذج المتاح: {MODEL_NAME}{segment_note} — نسخة أولية، راجع النتائج")
     else:
         st.info("لم تُضف أوزاناً مدرّبة؛ التلقائي يستخدم وضع OpenCV التجريبي.")
 
@@ -57,7 +58,7 @@ if mode == "صورة":
             left.image(image, use_container_width=True)
             right.subheader("نتيجة الكشف")
             right.image(annotate(image, result["detections"]), use_container_width=True)
-            st.caption("ألوان YOLO26s: الأحمر حفرة، البرتقالي شرخ طولي، الأصفر شرخ عرضي، البنفسجي تشققات شبكية. النموذج القديم يعرض الشقوق عامة بالأخضر.")
+            st.caption("الأحمر للحفر، البرتقالي للشقوق الطولية، الأصفر للشقوق العرضية، والبنفسجي للتشققات الشبكية. عند توفر وزن التقسيم تظهر منطقة الحفرة كتظليل أحمر.")
             metrics = st.columns(len(display_class_keys))
             for column, class_key in zip(metrics, display_class_keys):
                 column.metric(CLASS_LABELS_AR.get(class_key, class_key), result["summary"].get(class_key, 0))
@@ -124,7 +125,7 @@ elif mode == "فيديو مسجل":
         if saved and saved["key"] == analysis_key:
             st.subheader("الفيديو بعد الكشف")
             st.video(saved["video_mp4"], format="video/mp4")
-            st.caption("ألوان YOLO26s: الأحمر حفرة، البرتقالي شرخ طولي، الأصفر شرخ عرضي، البنفسجي تشققات شبكية.")
+            st.caption("الأحمر للحفر، البرتقالي للشقوق الطولية، الأصفر للشقوق العرضية، والبنفسجي للتشققات الشبكية. وزن التقسيم الاختياري يظلل مساحة الحفرة بالأحمر.")
             stats = saved["stats"]
             meta = st.columns(3)
             meta[0].metric("الإطارات المحللة", stats["frames_analyzed"])

@@ -12,6 +12,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent
 CANDIDATE_MODEL_PATH = ROOT / "models" / "road_damage_yolo26s.pt"
 FINETUNED_4CLASS_MODEL_PATH = ROOT / "models" / "road_damage_4class.pt"
+POTHOLE_SEGMENT_MODEL_PATH = ROOT / "models" / "road_damage_pothole_seg.pt"
 BASELINE_MODEL_PATH = ROOT / "models" / "best.pt"
 if FINETUNED_4CLASS_MODEL_PATH.exists():
     MODEL_PATH = FINETUNED_4CLASS_MODEL_PATH
@@ -95,7 +96,45 @@ def detect_yolo_batch(images: list[Image.Image], model_path: Path | None = None,
     results = model.predict(source=[image.convert("RGB") for image in images],
                             conf=confidence, imgsz=image_size, batch=min(batch_size, len(images)),
                             verbose=False)
-    return [_decode_yolo_result(result, image) for result, image in zip(results, images)]
+    detections = [_decode_yolo_result(result, image) for result, image in zip(results, images)]
+    if model_path is None and POTHOLE_SEGMENT_MODEL_PATH.is_file():
+        seg_stat = POTHOLE_SEGMENT_MODEL_PATH.stat()
+        seg_model = _load_yolo_model(str(POTHOLE_SEGMENT_MODEL_PATH.resolve()),
+                                     seg_stat.st_mtime_ns, seg_stat.st_size)
+        seg_results = seg_model.predict(source=[image.convert("RGB") for image in images],
+                                        conf=confidence, imgsz=image_size,
+                                        batch=min(batch_size, len(images)), verbose=False)
+        for index, (result, image) in enumerate(zip(seg_results, images)):
+            segmented = _decode_pothole_segmentation(result, image)
+            if segmented:
+                detections[index] = [item for item in detections[index] if item["label"] != "pothole"]
+                detections[index].extend(segmented)
+    return detections
+
+
+def _decode_pothole_segmentation(result: Any, image: Image.Image) -> list[dict[str, Any]]:
+    if result.boxes is None or result.masks is None:
+        return []
+    width, height = image.size
+    output = []
+    names = result.names
+    polygons = result.masks.xy
+    for i, (row, score, class_id) in enumerate(zip(result.boxes.xyxy.cpu().numpy(),
+                                                   result.boxes.conf.cpu().numpy(),
+                                                   result.boxes.cls.cpu().numpy())):
+        name = str(names.get(int(class_id), "pothole")).lower()
+        if "pothole" not in name and int(class_id) != 0:
+            continue
+        polygon = polygons[i] if i < len(polygons) else []
+        points = [[int(x), int(y)] for x, y in polygon]
+        if len(points) < 3:
+            continue
+        x1, y1, x2, y2 = map(int, row)
+        item = _box(x1, y1, x2, y2, "pothole", float(score), width, height,
+                    "RoadGuard pothole segmentation")
+        item["segmentation"] = points
+        output.append(item)
+    return output
 
 
 def detect_yolo(image: Image.Image, model_path: Path | None = None,
@@ -138,7 +177,8 @@ def _prediction_result(image: Image.Image, detections: list[dict[str, Any]], use
         summary[item["label"]] = summary.get(item["label"], 0) + 1
     return {
         "image_size": {"width": image.width, "height": image.height},
-        "engine": MODEL_NAME if use_yolo else "OpenCV demo heuristic",
+        "engine": (MODEL_NAME + (" + pothole segmentation" if POTHOLE_SEGMENT_MODEL_PATH.is_file() else "")
+                   if use_yolo else "OpenCV demo heuristic"),
         "detections": detections,
         "summary": summary,
         "warning": None if use_yolo else "نتائج تجريبية توضيحية وليست تنبؤاً بنموذج مدرّب.",
