@@ -33,13 +33,7 @@ def _box(x1: int, y1: int, x2: int, y2: int, label: str, confidence: float,
     }
 
 
-def detect_yolo(image: Image.Image, model_path: Path = MODEL_PATH,
-                confidence: float = 0.10) -> list[dict[str, Any]]:
-    resolved = model_path.resolve()
-    stat = resolved.stat()
-    model = _load_yolo_model(str(resolved), stat.st_mtime_ns, stat.st_size)
-    arr = np.asarray(image.convert("RGB"))
-    result = model.predict(source=arr, conf=confidence, verbose=False)[0]
+def _decode_yolo_result(result: Any, image: Image.Image) -> list[dict[str, Any]]:
     width, height = image.size
     detections = []
     if result.boxes is None:
@@ -52,6 +46,26 @@ def detect_yolo(image: Image.Image, model_path: Path = MODEL_PATH,
         name = names.get(int(class_id), CLASS_NAMES.get(int(class_id), f"class_{int(class_id)}"))
         detections.append(_box(x1, y1, x2, y2, str(name), float(score), width, height, "YOLOv8"))
     return detections
+
+
+def detect_yolo_batch(images: list[Image.Image], model_path: Path = MODEL_PATH,
+                      confidence: float = 0.35, batch_size: int = 8) -> list[list[dict[str, Any]]]:
+    if not images:
+        return []
+    resolved = model_path.resolve()
+    stat = resolved.stat()
+    model = _load_yolo_model(str(resolved), stat.st_mtime_ns, stat.st_size)
+    # Ultralytics treats NumPy arrays as BGR, while PIL images are RGB.
+    # Passing PIL avoids silently reversing red/blue channels during inference.
+    results = model.predict(source=[image.convert("RGB") for image in images],
+                            conf=confidence, imgsz=640, batch=min(batch_size, len(images)),
+                            verbose=False)
+    return [_decode_yolo_result(result, image) for result, image in zip(results, images)]
+
+
+def detect_yolo(image: Image.Image, model_path: Path = MODEL_PATH,
+                confidence: float = 0.35) -> list[dict[str, Any]]:
+    return detect_yolo_batch([image], model_path=model_path, confidence=confidence)[0]
 
 
 def detect_opencv(image: Image.Image) -> list[dict[str, Any]]:
@@ -82,15 +96,7 @@ def detect_opencv(image: Image.Image) -> list[dict[str, Any]]:
     return output[:30]
 
 
-def predict(image: Image.Image, engine: str = "auto", confidence: float = 0.10) -> dict[str, Any]:
-    if engine not in {"auto", "yolo", "opencv"}:
-        raise ValueError("engine must be auto, yolo, or opencv")
-    if not 0.0 <= confidence <= 1.0:
-        raise ValueError("confidence must be between 0 and 1")
-    use_yolo = engine == "yolo" or (engine == "auto" and MODEL_PATH.exists())
-    if use_yolo and not MODEL_PATH.exists():
-        raise FileNotFoundError(f"Trained weights not found: {MODEL_PATH}")
-    detections = detect_yolo(image, confidence=confidence) if use_yolo else detect_opencv(image)
+def _prediction_result(image: Image.Image, detections: list[dict[str, Any]], use_yolo: bool) -> dict[str, Any]:
     summary: dict[str, int] = {name: 0 for name in CLASS_NAMES.values()}
     for item in detections:
         summary[item["label"]] = summary.get(item["label"], 0) + 1
@@ -101,3 +107,24 @@ def predict(image: Image.Image, engine: str = "auto", confidence: float = 0.10) 
         "summary": summary,
         "warning": None if use_yolo else "نتائج تجريبية توضيحية وليست تنبؤاً بنموذج مدرّب.",
     }
+
+
+def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: float = 0.35,
+                  batch_size: int = 8) -> list[dict[str, Any]]:
+    if engine not in {"auto", "yolo", "opencv"}:
+        raise ValueError("engine must be auto, yolo, or opencv")
+    if not 0.0 <= confidence <= 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+    use_yolo = engine == "yolo" or (engine == "auto" and MODEL_PATH.exists())
+    if use_yolo and not MODEL_PATH.exists():
+        raise FileNotFoundError(f"Trained weights not found: {MODEL_PATH}")
+    if use_yolo:
+        detections_batch = detect_yolo_batch(images, confidence=confidence, batch_size=batch_size)
+    else:
+        detections_batch = [detect_opencv(image) for image in images]
+    return [_prediction_result(image, detections, use_yolo)
+            for image, detections in zip(images, detections_batch)]
+
+
+def predict(image: Image.Image, engine: str = "auto", confidence: float = 0.35) -> dict[str, Any]:
+    return predict_batch([image], engine=engine, confidence=confidence)[0]

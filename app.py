@@ -23,8 +23,10 @@ with st.sidebar:
         "محرك الكشف", ["auto", "yolo", "opencv"],
         format_func=lambda x: {"auto": "تلقائي", "yolo": "YOLOv8 مدرّب", "opencv": "OpenCV تجريبي"}[x],
     )
-    confidence = st.slider("حد الثقة (YOLO)", 0.05, 0.95,
-                           0.10 if MODEL_PATH.exists() else 0.25, 0.05)
+    confidence = st.slider(
+        "حد الثقة (YOLO)", 0.10, 0.95, 0.35 if MODEL_PATH.exists() else 0.45, 0.05,
+        help="رفع الحد يقلل الإنذارات الكاذبة عادةً، لكنه قد يفوّت أضراراً واضحة بصعوبة.",
+    )
     if MODEL_PATH.exists():
         st.success("نموذج YOLO مدرّب متاح — هذه نسخة أولية راجع نتائجها")
     else:
@@ -76,11 +78,14 @@ elif mode == "فيديو مسجل":
         options_left, options_right = st.columns(2)
         with options_left:
             sample_fps = st.select_slider("عدد الإطارات التي سنحللها في الثانية",
-                                          options=[1, 2, 3, 5], value=3)
+                                          options=[1, 2, 3], value=2)
         with options_right:
             max_seconds = st.select_slider("مدة التحليل من بداية الفيديو (ثانية)",
-                                           options=[10, 20, 30, 60, 120], value=30)
-        st.caption("الناتج GIF صامت؛ يتم تحليل عينة من الإطارات لتسريع العمل على CPU.")
+                                           options=[10, 20, 30, 60, 120], value=20)
+        show_original = st.checkbox("عرض الفيديو الأصلي", value=False)
+        if show_original:
+            st.video(video_bytes)
+        st.caption("الناتج GIF صامت. لتحليل أسرع اترك معدل العينة على 1–2 إطار/ثانية.")
         if st.button("حلل الفيديو", type="primary"):
             progress = st.progress(0.0, text="جاري تحليل الفيديو...")
             try:
@@ -105,10 +110,11 @@ elif mode == "فيديو مسجل":
                         'style="width:100%;height:auto;" alt="نتيجة تحليل الفيديو">',
                         unsafe_allow_html=True)
             stats = saved["stats"]
-            a, b, c = st.columns(3)
+            a, b, c, d = st.columns(4)
             a.metric("الإطارات المحللة", stats["frames_analyzed"])
             b.metric("حفر في الإطارات", stats["detections_by_class"].get("pothole", 0))
             c.metric("شقوق في الإطارات", stats["detections_by_class"].get("crack", 0))
+            d.metric("مدة المعالجة", f"{stats['processing_seconds']} ث")
             st.caption("الأعداد تجمع ظهور الفئة في الإطارات المحللة؛ لا تمثل عدد الحفر أو الشقوق الفريدة.")
             st.download_button("تنزيل النتيجة المتحركة (GIF)", data=saved["gif"],
                                file_name="roadguard_video_result.gif", mime="image/gif")

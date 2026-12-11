@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 import tempfile
 import threading
+import time
 from typing import Callable
 
 import av
@@ -11,15 +12,15 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from detector import predict
+from detector import predict_batch
 from vision_utils import annotate
 
 _INFERENCE_LOCK = threading.Lock()
 
 
-def _predict_safely(image: Image.Image, engine: str, confidence: float) -> dict:
+def _predict_batch_safely(images: list[Image.Image], engine: str, confidence: float) -> list[dict]:
     with _INFERENCE_LOCK:
-        return predict(image, engine=engine, confidence=confidence)
+        return predict_batch(images, engine=engine, confidence=confidence, batch_size=8)
 
 
 def process_video(
@@ -31,7 +32,8 @@ def process_video(
     max_seconds: int,
     progress_callback: Callable[[float], None] | None = None,
 ) -> tuple[bytes, dict, list[dict]]:
-    """Return a silent annotated GIF sampled from the uploaded video."""
+    """Return a silent annotated GIF, running inference in small frame batches."""
+    started = time.perf_counter()
     temp_path: str | None = None
     capture: cv2.VideoCapture | None = None
     try:
@@ -55,27 +57,50 @@ def process_video(
         frames: list[Image.Image] = []
         per_frame: list[dict] = []
         label_counts: Counter[str] = Counter()
+
+        batch_images: list[Image.Image] = []
+        batch_indices: list[int] = []
+
+        def analyze_batch() -> None:
+            if not batch_images:
+                return
+            predictions = _predict_batch_safely(batch_images, engine=engine, confidence=confidence)
+            for image, frame_index, result in zip(batch_images, batch_indices, predictions):
+                annotated = annotate(image, result["detections"])
+                if max(annotated.size) > 480:
+                    annotated.thumbnail((480, 480), Image.Resampling.LANCZOS)
+                frames.append(annotated)
+                label_counts.update(d["label"] for d in result["detections"])
+                per_frame.append({"time_seconds": round(frame_index / source_fps, 2),
+                                  "detections": len(result["detections"])})
+            batch_images.clear()
+            batch_indices.clear()
+
         index = 0
+        progress_interval = max(1, round(source_fps))
         while index < max_source_frames:
-            ok, bgr = capture.read()
+            ok = capture.grab()
             if not ok:
                 break
             if index % frame_step == 0:
+                ok, bgr = capture.retrieve()
+                if not ok:
+                    break
                 height, width = bgr.shape[:2]
                 scale = min(1.0, 640 / max(width, height))
                 if scale < 1.0:
                     bgr = cv2.resize(bgr, (round(width * scale), round(height * scale)),
                                      interpolation=cv2.INTER_AREA)
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-                image = Image.fromarray(rgb)
-                result = _predict_safely(image, engine=engine, confidence=confidence)
-                frames.append(annotate(image, result["detections"]).convert("P", palette=Image.Palette.ADAPTIVE))
-                label_counts.update(d["label"] for d in result["detections"])
-                per_frame.append({"time_seconds": round(index / source_fps, 2),
-                                  "detections": len(result["detections"])})
+                batch_images.append(Image.fromarray(rgb))
+                batch_indices.append(index)
+                if len(batch_images) >= 8:
+                    analyze_batch()
             index += 1
-            if progress_callback:
-                progress_callback(min(1.0, index / max_source_frames))
+            if progress_callback and (index % progress_interval == 0 or index >= max_source_frames):
+                # Updating Streamlit for every decoded source frame is itself expensive.
+                progress_callback(min(0.90, 0.90 * index / max_source_frames))
+        analyze_batch()
         capture.release()
 
         if not frames:
@@ -83,14 +108,21 @@ def process_video(
 
         from io import BytesIO
         output = BytesIO()
-        frames[0].save(output, format="GIF", save_all=True, append_images=frames[1:],
-                       duration=gif_duration_ms, loop=0, optimize=True, disposal=2)
+        if progress_callback:
+            progress_callback(0.92)
+        palette = frames[0].convert("P", palette=Image.Palette.ADAPTIVE, colors=256)
+        indexed_frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+        indexed_frames[0].save(output, format="GIF", save_all=True, append_images=indexed_frames[1:],
+                               duration=gif_duration_ms, loop=0, optimize=False, disposal=2)
+        if progress_callback:
+            progress_callback(1.0)
         stats = {
             "frames_analyzed": len(frames),
             "video_seconds_analyzed": round((per_frame[-1]["time_seconds"] + gif_duration_ms / 1000), 2),
             "sample_fps": sample_fps,
             "detections_by_class": dict(label_counts),
             "total_detections_across_frames": sum(x["detections"] for x in per_frame),
+            "processing_seconds": round(time.perf_counter() - started, 1),
         }
         return output.getvalue(), stats, per_frame
     finally:
@@ -103,7 +135,7 @@ def process_video(
 def live_frame_callback(frame: av.VideoFrame, engine: str, confidence: float) -> av.VideoFrame:
     rgb = frame.to_ndarray(format="rgb24")
     image = Image.fromarray(rgb)
-    result = _predict_safely(image, engine=engine, confidence=confidence)
+    result = _predict_batch_safely([image], engine=engine, confidence=confidence)[0]
     annotated = np.asarray(annotate(image, result["detections"]))
     output_frame = av.VideoFrame.from_ndarray(annotated, format="rgb24")
     output_frame.pts = frame.pts

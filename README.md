@@ -18,7 +18,7 @@ python -m venv .venv
 
 On macOS/Linux, activate `.venv` and run `pip install -r requirements.txt` followed by `streamlit run app.py`.
 
-Open the local URL printed by Streamlit and choose **Image**, **Recorded video**, or **Live camera**. Upload a JPG, PNG, or WEBP image, or a supported video (MP4, MOV, AVI, MKV, or WebM). Video analysis samples frames and exports a silent annotated GIF. The live camera asks for browser permission and works on localhost or over HTTPS. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
+Open the local URL printed by Streamlit and choose **Image**, **Recorded video**, or **Live camera**. Upload a JPG, PNG, or WEBP image, or a supported video (MP4, MOV, AVI, MKV, or WebM). Video inference runs in small frame batches and exports a silent annotated GIF; the original video preview is optional to keep the results page lighter. The live camera asks for browser permission and works on localhost or over HTTPS. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
 
 ## Train a stronger model
 
@@ -68,6 +68,8 @@ The included weights were trained for 10 epochs on 570 training images (20% of t
 | Recall | 0.215 |
 | mAP@50 | 0.155 |
 | mAP@50:95 | 0.059 |
+
+The app defaults to a 0.35 confidence threshold to filter some low-confidence false alarms. Raising the threshold can reduce false positives while missing real damage; it does not retrain the model or improve mAP. Better accuracy requires more diverse labelled images and a fresh evaluation on a held-out test split.
 
 These are honest baseline measurements, not target performance. Crack recall is especially low. The project report includes per-class results, limitations, and future work.
 
