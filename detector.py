@@ -11,13 +11,21 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 CANDIDATE_MODEL_PATH = ROOT / "models" / "road_damage_yolo26s.pt"
+FINETUNED_4CLASS_MODEL_PATH = ROOT / "models" / "road_damage_4class.pt"
 BASELINE_MODEL_PATH = ROOT / "models" / "best.pt"
-MODEL_PATH = CANDIDATE_MODEL_PATH if CANDIDATE_MODEL_PATH.exists() else BASELINE_MODEL_PATH
-MODEL_NAME = "YOLO26s RDD-FRDC" if MODEL_PATH == CANDIDATE_MODEL_PATH else "YOLOv8 baseline"
-DEFAULT_CONFIDENCE = 0.15 if MODEL_PATH == CANDIDATE_MODEL_PATH else 0.35
+if FINETUNED_4CLASS_MODEL_PATH.exists():
+    MODEL_PATH = FINETUNED_4CLASS_MODEL_PATH
+    MODEL_NAME = "RoadGuard YOLO26s fine-tuned (4 classes)"
+elif CANDIDATE_MODEL_PATH.exists():
+    MODEL_PATH = CANDIDATE_MODEL_PATH
+    MODEL_NAME = "YOLO26s RDD-FRDC"
+else:
+    MODEL_PATH = BASELINE_MODEL_PATH
+    MODEL_NAME = "YOLOv8 baseline"
+DEFAULT_CONFIDENCE = 0.15 if MODEL_PATH != BASELINE_MODEL_PATH else 0.35
 CLASS_NAMES = {0: "pothole", 1: "crack"}
 DETAILED_DAMAGE_CLASSES = ("pothole", "longitudinal_crack", "transverse_crack", "alligator_crack")
-ACTIVE_CLASS_KEYS = (DETAILED_DAMAGE_CLASSES if MODEL_PATH == CANDIDATE_MODEL_PATH
+ACTIVE_CLASS_KEYS = (DETAILED_DAMAGE_CLASSES if MODEL_PATH in {CANDIDATE_MODEL_PATH, FINETUNED_4CLASS_MODEL_PATH}
                      else ("pothole", "crack"))
 
 

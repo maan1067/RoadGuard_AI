@@ -1,4 +1,4 @@
-"""Convert RDD2022 Pascal VOC XML annotations to a 2-class YOLO dataset."""
+"""Convert RDD2022 Pascal VOC XML annotations to a 2-class or 4-class YOLO dataset."""
 from __future__ import annotations
 
 import argparse
@@ -8,19 +8,24 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
-# RDD2022: D00 longitudinal, D10 transverse, D20 alligator, D40 pothole.
-CLASS_MAP = {"D00": 1, "D10": 1, "D20": 1, "D40": 0}
+CLASS_MAPS = {
+    "two": {"D00": 1, "D10": 1, "D20": 1, "D40": 0},
+    "four": {"D00": 0, "D10": 1, "D20": 2, "D40": 3},
+}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, help="RDD folder containing JPEGImages and Annotations, or a folder with images/XML")
     parser.add_argument("--output", default="dataset", help="Output YOLO dataset directory")
+    parser.add_argument("--class-mode", choices=("two", "four"), default="two",
+                        help="merge crack types (two) or keep D00/D10/D20/D40 separate (four)")
     parser.add_argument("--val", type=float, default=0.15)
     parser.add_argument("--test", type=float, default=0.10)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--copy-images", action="store_true", help="Copy images instead of linking them")
     args = parser.parse_args()
+    class_map = CLASS_MAPS[args.class_mode]
     if args.val < 0 or args.test < 0 or args.val + args.test >= 1:
         raise SystemExit("val and test fractions must be non-negative and sum to less than 1")
 
@@ -55,7 +60,7 @@ def main() -> None:
                 labels = []
                 for obj in root.findall("object"):
                     source_class = (obj.findtext("name") or "").strip().upper()
-                    if source_class not in CLASS_MAP:
+                    if source_class not in class_map:
                         continue
                     box = obj.find("bndbox")
                     if box is None:
@@ -68,7 +73,7 @@ def main() -> None:
                         continue
                     xc, yc = (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
                     bw, bh = (x2 - x1) / width, (y2 - y1) / height
-                    labels.append(f"{CLASS_MAP[source_class]} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f}")
+                    labels.append(f"{class_map[source_class]} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f}")
                 records.append((image_path, labels))
             except (ET.ParseError, ValueError, OSError) as exc:
                 print(f"Skip {xml_path}: {exc}")
@@ -98,7 +103,10 @@ def main() -> None:
             (label_out / f"{dest.stem}.txt").write_text("\n".join(labels), encoding="utf-8")
     print(f"Converted {n} images to {output}")
     print("Splits:", {key: len(value) for key, value in splits.items()})
-    print("Classes: 0=pothole (D40), 1=crack (D00/D10/D20)")
+    if args.class_mode == "four":
+        print("Classes: 0=longitudinal_crack (D00), 1=transverse_crack (D10), 2=alligator_crack (D20), 3=pothole (D40)")
+    else:
+        print("Classes: 0=pothole (D40), 1=crack (D00/D10/D20)")
 
 
 if __name__ == "__main__":

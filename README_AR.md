@@ -72,6 +72,16 @@ python train.py --data data/rdd.yaml --epochs 80 --imgsz 640
 
 تم تدريب نموذج أولي على 20% من صور التدريب (570 صورة) لمدة 10 حقب، بدقة 320 وعلى CPU. أفضل أوزانه موجودة في `models/best.pt`. أسماء الفئات `crack` و`pothole`. راجع تقرير المشروع لمقاييس الاختبار؛ النموذج أساس تعليمي ودقته محدودة.
 
+النموذج الافتراضي الجاهز يميز أربع فئات: D00 شق طولي، D10 شق عرضي، D20 تشققات شبكية، وD40 حفرة. سكربت التدريب أعلاه يحافظ على خط الأساس ذي الفئتين. لتجهيز بيانات RDD2022 بعلاماتها الأربع وتدريب نسخة خاصة بالمشروع، استخدم:
+
+```powershell
+python convert_rdd.py --source "C:/datasets/RDD2022/Japan" --output dataset/rdd_four_class --class-mode four
+python prepare_dataset.py --data data/rdd_4class.yaml
+python train.py --data data/rdd_4class.yaml --weights models/road_damage_yolo26s.pt --output-weights models/road_damage_4class.pt --epochs 50 --imgsz 640 --batch 8 --eval-split test
+```
+
+استخدم GPU لتقليل وقت التدريب. هذه الخطوات تجهز التدريب فقط؛ لم ندرب بعد أوزانًا مخصصة على بيانات المشروع. عند إنشاء `models/road_damage_4class.pt` سيختاره التطبيق تلقائيًا بعد إعادة تشغيله.
+
 لإعادة التدريب على كامل البيانات أو تجربة إعدادات أخرى:
 
 ```bash

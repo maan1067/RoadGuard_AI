@@ -38,7 +38,7 @@ python prepare_dataset.py --data data/egypt_rdd.yaml
 python train.py --data data/egypt_rdd.yaml --epochs 50 --imgsz 640 --batch 16 --eval-split test
 ```
 
-Training saves the best checkpoint to `models/best.pt`, which the app loads automatically. `--device cpu` forces CPU training; omit `--device` to let Ultralytics choose an available accelerator. CPU training can take a long time. For a GPU workflow, open `train_in_colab.ipynb` in Google Colab and run its cells.
+Training saves the best checkpoint to `models/best.pt` by default. `--device cpu` forces CPU training; omit `--device` to let Ultralytics choose an available accelerator. CPU training can take a long time. For a GPU workflow, open `train_in_colab.ipynb` in Google Colab and run its cells.
 
 The original RDD2022 Pascal VOC data can also be converted to the project's two classes (`D40` → pothole; `D00`, `D10`, `D20` → crack):
 
@@ -49,6 +49,16 @@ python train.py --data data/rdd.yaml --epochs 50 --imgsz 640 --batch 16 --eval-s
 ```
 
 The converter accepts the nested `train/annotations/xmls` and `train/images` layout. Use `--copy-images` if hard links are unavailable. Keep the test split separate from training and tuning.
+
+To train the four damage types separately, convert the Pascal VOC annotations in four-class mode. The output order is D00 longitudinal crack, D10 transverse crack, D20 alligator cracking, and D40 pothole. Start from the supplied four-class model and save a separate fine-tuned checkpoint; after it exists, the app prefers it automatically:
+
+```powershell
+python convert_rdd.py --source "C:/datasets/RDD2022/Japan" --output dataset/rdd_four_class --class-mode four
+python prepare_dataset.py --data data/rdd_4class.yaml
+python train.py --data data/rdd_4class.yaml --weights models/road_damage_yolo26s.pt --output-weights models/road_damage_4class.pt --epochs 50 --imgsz 640 --batch 8 --eval-split test
+```
+
+Use a GPU for practical training time. These four labels are available in the supplied community checkpoint; this fine-tuning command is for building a project-specific checkpoint from your own labelled RDD images, not a claim that it has already been trained.
 
 ## API
 

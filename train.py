@@ -11,6 +11,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Train RoadGuard YOLOv8 detector")
     parser.add_argument("--data", default="data/rdd.yaml")
     parser.add_argument("--weights", default="yolov8n.pt", help="pretrained starting weights")
+    parser.add_argument("--output-weights", default="models/best.pt",
+                        help="where to save the trained checkpoint (relative to this project by default)")
     parser.add_argument("--epochs", type=int, default=80)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
@@ -31,7 +33,9 @@ def main() -> None:
                 name="roadguard", exist_ok=True, plots=True, seed=42, workers=args.workers,
                 fraction=args.fraction)
     best_weights = Path(model.trainer.best)
-    packaged_weights = project_root / "models" / "best.pt"
+    packaged_weights = Path(args.output_weights)
+    if not packaged_weights.is_absolute():
+        packaged_weights = project_root / packaged_weights
     packaged_weights.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(best_weights, packaged_weights)
 
