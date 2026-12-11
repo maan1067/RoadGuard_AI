@@ -49,7 +49,8 @@ def _decode_yolo_result(result: Any, image: Image.Image) -> list[dict[str, Any]]
 
 
 def detect_yolo_batch(images: list[Image.Image], model_path: Path = MODEL_PATH,
-                      confidence: float = 0.35, batch_size: int = 8) -> list[list[dict[str, Any]]]:
+                      confidence: float = 0.35, batch_size: int = 8,
+                      image_size: int = 640) -> list[list[dict[str, Any]]]:
     if not images:
         return []
     resolved = model_path.resolve()
@@ -58,7 +59,7 @@ def detect_yolo_batch(images: list[Image.Image], model_path: Path = MODEL_PATH,
     # Ultralytics treats NumPy arrays as BGR, while PIL images are RGB.
     # Passing PIL avoids silently reversing red/blue channels during inference.
     results = model.predict(source=[image.convert("RGB") for image in images],
-                            conf=confidence, imgsz=640, batch=min(batch_size, len(images)),
+                            conf=confidence, imgsz=image_size, batch=min(batch_size, len(images)),
                             verbose=False)
     return [_decode_yolo_result(result, image) for result, image in zip(results, images)]
 
@@ -110,7 +111,7 @@ def _prediction_result(image: Image.Image, detections: list[dict[str, Any]], use
 
 
 def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: float = 0.35,
-                  batch_size: int = 8) -> list[dict[str, Any]]:
+                  batch_size: int = 8, image_size: int = 640) -> list[dict[str, Any]]:
     if engine not in {"auto", "yolo", "opencv"}:
         raise ValueError("engine must be auto, yolo, or opencv")
     if not 0.0 <= confidence <= 1.0:
@@ -119,7 +120,8 @@ def predict_batch(images: list[Image.Image], engine: str = "auto", confidence: f
     if use_yolo and not MODEL_PATH.exists():
         raise FileNotFoundError(f"Trained weights not found: {MODEL_PATH}")
     if use_yolo:
-        detections_batch = detect_yolo_batch(images, confidence=confidence, batch_size=batch_size)
+        detections_batch = detect_yolo_batch(images, confidence=confidence, batch_size=batch_size,
+                                             image_size=image_size)
     else:
         detections_batch = [detect_opencv(image) for image in images]
     return [_prediction_result(image, detections, use_yolo)

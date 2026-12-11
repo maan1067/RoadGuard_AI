@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 from functools import partial
 from hashlib import sha256
 from io import BytesIO
@@ -74,7 +73,6 @@ elif mode == "فيديو مسجل":
     if uploaded_video:
         video_bytes = uploaded_video.getvalue()
         video_key = sha256(video_bytes).hexdigest()
-        st.video(video_bytes)
         options_left, options_right = st.columns(2)
         with options_left:
             sample_fps = st.select_slider("عدد الإطارات التي سنحللها في الثانية",
@@ -85,17 +83,20 @@ elif mode == "فيديو مسجل":
         show_original = st.checkbox("عرض الفيديو الأصلي", value=False)
         if show_original:
             st.video(video_bytes)
-        st.caption("الناتج GIF صامت. لتحليل أسرع اترك معدل العينة على 1–2 إطار/ثانية.")
+        st.caption("الناتج فيديو MP4 صامت وسلس. افتراضياً نفحص إطارين في الثانية على دقة أقل لتخفيف الحمل؛ زوّد المعدل لفحص أكثر تفصيلاً لكنه أبطأ.")
+        analysis_key = sha256(
+            f"{video_key}:{engine}:{confidence}:{sample_fps}:{max_seconds}".encode("utf-8")
+        ).hexdigest()
         if st.button("حلل الفيديو", type="primary"):
             progress = st.progress(0.0, text="جاري تحليل الفيديو...")
             try:
-                gif_bytes, stats, per_frame = process_video(
+                video_mp4, stats, per_frame = process_video(
                     video_bytes, "." + uploaded_video.name.rsplit(".", 1)[-1].lower(),
                     engine, confidence, sample_fps, max_seconds,
                     progress_callback=lambda value: progress.progress(value, text="جاري تحليل الفيديو..."),
                 )
                 st.session_state["roadguard_video_result"] = {
-                    "key": video_key, "gif": gif_bytes, "stats": stats, "per_frame": per_frame,
+                    "key": analysis_key, "video_mp4": video_mp4, "stats": stats, "per_frame": per_frame,
                 }
                 progress.empty()
             except Exception as exc:
@@ -103,21 +104,19 @@ elif mode == "فيديو مسجل":
                 st.error(f"تعذر تحليل الفيديو: {exc}")
 
         saved = st.session_state.get("roadguard_video_result")
-        if saved and saved["key"] == video_key:
+        if saved and saved["key"] == analysis_key:
             st.subheader("الفيديو بعد الكشف")
-            gif_encoded = base64.b64encode(saved["gif"]).decode("ascii")
-            st.markdown(f'<img src="data:image/gif;base64,{gif_encoded}" '
-                        'style="width:100%;height:auto;" alt="نتيجة تحليل الفيديو">',
-                        unsafe_allow_html=True)
+            st.video(saved["video_mp4"], format="video/mp4")
             stats = saved["stats"]
-            a, b, c, d = st.columns(4)
+            a, b, c, d, e = st.columns(5)
             a.metric("الإطارات المحللة", stats["frames_analyzed"])
             b.metric("حفر في الإطارات", stats["detections_by_class"].get("pothole", 0))
             c.metric("شقوق في الإطارات", stats["detections_by_class"].get("crack", 0))
-            d.metric("مدة المعالجة", f"{stats['processing_seconds']} ث")
+            d.metric("معدل تشغيل الفيديو", f"{stats['output_fps']} إطار/ث")
+            e.metric("مدة المعالجة", f"{stats['processing_seconds']} ث")
             st.caption("الأعداد تجمع ظهور الفئة في الإطارات المحللة؛ لا تمثل عدد الحفر أو الشقوق الفريدة.")
-            st.download_button("تنزيل النتيجة المتحركة (GIF)", data=saved["gif"],
-                               file_name="roadguard_video_result.gif", mime="image/gif")
+            st.download_button("تنزيل الفيديو الناتج (MP4)", data=saved["video_mp4"],
+                               file_name="roadguard_video_result.mp4", mime="video/mp4")
             with st.expander("عدد المناطق في كل إطار"):
                 st.dataframe(saved["per_frame"], use_container_width=True, hide_index=True)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 import tempfile
 import threading
@@ -20,7 +21,7 @@ _INFERENCE_LOCK = threading.Lock()
 
 def _predict_batch_safely(images: list[Image.Image], engine: str, confidence: float) -> list[dict]:
     with _INFERENCE_LOCK:
-        return predict_batch(images, engine=engine, confidence=confidence, batch_size=8)
+        return predict_batch(images, engine=engine, confidence=confidence, batch_size=8, image_size=480)
 
 
 def process_video(
@@ -32,10 +33,13 @@ def process_video(
     max_seconds: int,
     progress_callback: Callable[[float], None] | None = None,
 ) -> tuple[bytes, dict, list[dict]]:
-    """Return a silent annotated GIF, running inference in small frame batches."""
+    """Return a silent H.264 MP4 with smooth playback and sampled detections."""
     started = time.perf_counter()
     temp_path: str | None = None
+    output_path: str | None = None
     capture: cv2.VideoCapture | None = None
+    render_capture: cv2.VideoCapture | None = None
+    output_container = None
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
             temp_file.write(video_bytes)
@@ -48,15 +52,15 @@ def process_video(
         source_fps = float(capture.get(cv2.CAP_PROP_FPS))
         if not np.isfinite(source_fps) or source_fps <= 0:
             source_fps = 30.0
+        source_fps = min(source_fps, 120.0)
         source_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
         max_source_frames = max(1, min(source_frames or int(source_fps * max_seconds),
                                        int(source_fps * max_seconds)))
         frame_step = max(1, round(source_fps / sample_fps))
-        gif_duration_ms = max(100, round(frame_step * 1000 / source_fps))
 
-        frames: list[Image.Image] = []
         per_frame: list[dict] = []
         label_counts: Counter[str] = Counter()
+        detections_by_frame: dict[int, list[dict]] = {}
 
         batch_images: list[Image.Image] = []
         batch_indices: list[int] = []
@@ -65,14 +69,12 @@ def process_video(
             if not batch_images:
                 return
             predictions = _predict_batch_safely(batch_images, engine=engine, confidence=confidence)
-            for image, frame_index, result in zip(batch_images, batch_indices, predictions):
-                annotated = annotate(image, result["detections"])
-                if max(annotated.size) > 480:
-                    annotated.thumbnail((480, 480), Image.Resampling.LANCZOS)
-                frames.append(annotated)
-                label_counts.update(d["label"] for d in result["detections"])
+            for frame_index, result in zip(batch_indices, predictions):
+                detections = result["detections"]
+                detections_by_frame[frame_index] = detections
+                label_counts.update(d["label"] for d in detections)
                 per_frame.append({"time_seconds": round(frame_index / source_fps, 2),
-                                  "detections": len(result["detections"])})
+                                  "detections": len(detections)})
             batch_images.clear()
             batch_indices.clear()
 
@@ -99,37 +101,105 @@ def process_video(
             index += 1
             if progress_callback and (index % progress_interval == 0 or index >= max_source_frames):
                 # Updating Streamlit for every decoded source frame is itself expensive.
-                progress_callback(min(0.90, 0.90 * index / max_source_frames))
+                progress_callback(min(0.55, 0.55 * index / max_source_frames))
         analyze_batch()
         capture.release()
+        capture = None
 
-        if not frames:
+        if not detections_by_frame:
             raise ValueError("الفيديو لا يحتوي على إطارات قابلة للقراءة.")
 
-        from io import BytesIO
-        output = BytesIO()
-        if progress_callback:
-            progress_callback(0.92)
-        palette = frames[0].convert("P", palette=Image.Palette.ADAPTIVE, colors=256)
-        indexed_frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
-        indexed_frames[0].save(output, format="GIF", save_all=True, append_images=indexed_frames[1:],
-                               duration=gif_duration_ms, loop=0, optimize=False, disposal=2)
+        render_capture = cv2.VideoCapture(temp_path)
+        if not render_capture.isOpened():
+            raise ValueError("تعذر إعادة فتح الفيديو لتجهيز نسخة MP4 الناتجة.")
+        source_width = int(render_capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        source_height = int(render_capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if source_width < 2 or source_height < 2:
+            raise ValueError("تعذر تحديد أبعاد الفيديو.")
+
+        scale = min(1.0, 960 / max(source_width, source_height))
+        output_width = max(2, int(source_width * scale) // 2 * 2)
+        output_height = max(2, int(source_height * scale) // 2 * 2)
+        output_stride = max(1, round(source_fps / 30))
+        output_fps = Fraction(source_fps / output_stride).limit_denominator(1001)
+
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as output_file:
+            output_path = output_file.name
+        output_container = av.open(output_path, mode="w", format="mp4")
+        stream = output_container.add_stream("libx264", rate=output_fps)
+        stream.width = output_width
+        stream.height = output_height
+        stream.pix_fmt = "yuv420p"
+        stream.options = {"preset": "ultrafast", "crf": "27"}
+        frame_time_base = Fraction(output_fps.denominator, output_fps.numerator)
+        stream.time_base = frame_time_base
+
+        current_detections: list[dict] = []
+        frame_index = 0
+        encoded_index = 0
+        while frame_index < max_source_frames:
+            ok, bgr = render_capture.read()
+            if not ok:
+                break
+            if frame_index in detections_by_frame:
+                current_detections = detections_by_frame[frame_index]
+
+            if frame_index % output_stride == 0:
+                if bgr.shape[1] != output_width or bgr.shape[0] != output_height:
+                    bgr = cv2.resize(bgr, (output_width, output_height), interpolation=cv2.INTER_AREA)
+                scaled_detections = []
+                for detection in current_detections:
+                    normalized = detection.get("bbox_normalized")
+                    if normalized:
+                        x1, y1, x2, y2 = normalized
+                        scaled_detections.append({**detection, "bbox": [
+                            round(x1 * output_width), round(y1 * output_height),
+                            round(x2 * output_width), round(y2 * output_height),
+                        ]})
+                image = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                annotated = annotate(image, scaled_detections)
+                output_frame = av.VideoFrame.from_ndarray(np.asarray(annotated), format="rgb24")
+                output_frame.pts = encoded_index
+                output_frame.time_base = frame_time_base
+                for packet in stream.encode(output_frame):
+                    output_container.mux(packet)
+                encoded_index += 1
+
+            frame_index += 1
+            progress_interval = max(1, round(source_fps))
+            if progress_callback and (frame_index % progress_interval == 0 or frame_index >= max_source_frames):
+                progress_callback(min(0.99, 0.55 + 0.44 * frame_index / max_source_frames))
+
+        for packet in stream.encode():
+            output_container.mux(packet)
+        output_container.close()
+        output_container = None
+        render_capture.release()
+        render_capture = None
         if progress_callback:
             progress_callback(1.0)
         stats = {
-            "frames_analyzed": len(frames),
-            "video_seconds_analyzed": round((per_frame[-1]["time_seconds"] + gif_duration_ms / 1000), 2),
+            "frames_analyzed": len(per_frame),
+            "output_frames": encoded_index,
+            "video_seconds_analyzed": round(frame_index / source_fps, 2),
             "sample_fps": sample_fps,
+            "output_fps": round(float(output_fps), 2),
             "detections_by_class": dict(label_counts),
             "total_detections_across_frames": sum(x["detections"] for x in per_frame),
             "processing_seconds": round(time.perf_counter() - started, 1),
         }
-        return output.getvalue(), stats, per_frame
+        return Path(output_path).read_bytes(), stats, per_frame
     finally:
         if capture is not None:
             capture.release()
+        if render_capture is not None:
+            render_capture.release()
+        if output_container is not None:
+            output_container.close()
         if temp_path:
             Path(temp_path).unlink(missing_ok=True)
+        if output_path:
+            Path(output_path).unlink(missing_ok=True)
 
 
 def live_frame_callback(frame: av.VideoFrame, engine: str, confidence: float) -> av.VideoFrame:

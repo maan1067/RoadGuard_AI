@@ -18,7 +18,7 @@ python -m venv .venv
 
 On macOS/Linux, activate `.venv` and run `pip install -r requirements.txt` followed by `streamlit run app.py`.
 
-Open the local URL printed by Streamlit and choose **Image**, **Recorded video**, or **Live camera**. Upload a JPG, PNG, or WEBP image, or a supported video (MP4, MOV, AVI, MKV, or WebM). Video inference runs in small frame batches and exports a silent annotated GIF; the original video preview is optional to keep the results page lighter. The live camera asks for browser permission and works on localhost or over HTTPS. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
+Open the local URL printed by Streamlit and choose **Image**, **Recorded video**, or **Live camera**. Upload a JPG, PNG, or WEBP image, or a supported video (MP4, MOV, AVI, MKV, or WebM). Video inference runs on sampled frames in small batches and exports a smooth silent H.264 MP4 at up to 30 fps, carrying the latest detections between analyzed frames. The original video preview is optional to keep the results page lighter. The live camera asks for browser permission and works on localhost or over HTTPS. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
 
 ## Train a stronger model
 
