@@ -1,0 +1,81 @@
+# RoadGuard AI
+
+An educational computer vision project for detecting **road cracks** and **potholes** in still images. It includes a Streamlit interface, a FastAPI endpoint, YOLOv8 training utilities, and a clearly labelled OpenCV demo fallback.
+
+The repository includes a small baseline model at `models/best.pt`, so the app uses YOLO automatically after installation. See [README_AR.md](README_AR.md) for the Arabic guide and [the project report](docs/PROJECT_REPORT_AR.md) for the experiment details.
+
+> This is a college prototype, not a road-safety or infrastructure inspection system. Its baseline scores are low and detections need human review.
+
+## Quick start
+
+Python 3.10 or newer is recommended.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+On macOS/Linux, activate `.venv` and run `pip install -r requirements.txt` followed by `streamlit run app.py`.
+
+Open the local URL printed by Streamlit and upload a JPG, PNG, or WEBP road image. The default engine uses the shipped YOLO weights. Select **OpenCV demo heuristic** only to show the non-trained fallback.
+
+## Train a stronger model
+
+The shipped `best.pt` is a short baseline trained on 20% of the Egypt export's training split for 10 epochs at 320 px on CPU. For a longer run, download the [Egypt road damage YOLO export](https://huggingface.co/datasets/Hanno100/RoadDamageDetection-Egypt) and extract it so the project contains:
+
+```text
+dataset/RDD.v8i.yolov8/
+├── train/images/ and train/labels/
+├── valid/images/ and valid/labels/
+└── test/images/ and test/labels/
+```
+
+Then validate the labels and train/evaluate:
+
+```powershell
+python prepare_dataset.py --data data/egypt_rdd.yaml
+python train.py --data data/egypt_rdd.yaml --epochs 50 --imgsz 640 --batch 16 --eval-split test
+```
+
+Training saves the best checkpoint to `models/best.pt`, which the app loads automatically. `--device cpu` forces CPU training; omit `--device` to let Ultralytics choose an available accelerator. CPU training can take a long time. For a GPU workflow, open `train_in_colab.ipynb` in Google Colab and run its cells.
+
+The original RDD2022 Pascal VOC data can also be converted to the project's two classes (`D40` → pothole; `D00`, `D10`, `D20` → crack):
+
+```powershell
+python convert_rdd.py --source "C:/datasets/RDD2022/Japan" --output dataset
+python prepare_dataset.py --data data/rdd.yaml
+python train.py --data data/rdd.yaml --epochs 50 --imgsz 640 --batch 16 --eval-split test
+```
+
+The converter accepts the nested `train/annotations/xmls` and `train/images` layout. Use `--copy-images` if hard links are unavailable. Keep the test split separate from training and tuning.
+
+## API
+
+```powershell
+uvicorn api:app --reload
+```
+
+Upload an image at `POST /predict` or open `http://127.0.0.1:8000/docs`. `GET /health` reports whether the API process is running.
+
+## Current baseline results
+
+The included weights were trained for 10 epochs on 570 training images (20% of the available training split), then evaluated on 356 held-out test images at 320 px using an Intel i7-10610U CPU:
+
+| Metric | Test score |
+|---|---:|
+| Precision | 0.254 |
+| Recall | 0.215 |
+| mAP@50 | 0.155 |
+| mAP@50:95 | 0.059 |
+
+These are honest baseline measurements, not target performance. Crack recall is especially low. The project report includes per-class results, limitations, and future work.
+
+## Data, model, and licensing
+
+- Training images are not included. The Egypt export and its labels are available from [Hanno100 on Hugging Face](https://huggingface.co/datasets/Hanno100/RoadDamageDetection-Egypt). Credit the source and follow the dataset/export's terms before redistributing data or derived artifacts.
+- The supplied YOLO model and project are released under **AGPL-3.0**. Ultralytics states that its YOLO code and trained weights are covered by AGPL-3.0 for its open-source licensing route; see the [Ultralytics license guidance](https://www.ultralytics.com/license).
+- Dataset metadata differs between the Hugging Face page and the archive's Roboflow YAML. See [DATASET_ATTRIBUTION.md](DATASET_ATTRIBUTION.md) and confirm the applicable dataset terms before redistributing the checkpoint.
+- The OpenCV fallback is a thresholding heuristic. It can confuse shadows, pavement joints, or markings with damage; it is not a trained model.
+
+See [LICENSE](LICENSE) and [README_AR.md](README_AR.md).

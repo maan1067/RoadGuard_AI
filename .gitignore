@@ -1,0 +1,22 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration and logs
+.env
+.streamlit/secrets.toml
+*.log
+
+# Training data and generated run artifacts
+/dataset/
+/runs/
+data/images/
+data/labels/
+*.cache
+
+# Ultralytics downloads its starting checkpoint into the current directory.
+/yolov8n.pt

@@ -1,0 +1,11 @@
+# Roboflow YOLO export: class 0=crack, class 1=pothole.
+# Download and extract the archive so this path exists:
+#   dataset/RDD.v8i.yolov8/{train,valid,test}/images
+path: ../dataset/RDD.v8i.yolov8
+train: train/images
+val: valid/images
+test: test/images
+
+names:
+  0: crack
+  1: pothole
