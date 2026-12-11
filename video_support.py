@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from detector import predict_batch
+from detector import class_keys_for_engine, predict_batch
 from vision_utils import annotate
 
 _INFERENCE_LOCK = threading.Lock()
@@ -62,7 +62,7 @@ def process_video(
         frame_step = max(1, round(source_fps / sample_fps))
 
         per_frame: list[dict] = []
-        label_counts: Counter[str] = Counter()
+        label_counts: Counter[str] = Counter({name: 0 for name in class_keys_for_engine(engine)})
         detections_by_frame: dict[int, list[dict]] = {}
 
         batch_images: list[Image.Image] = []

@@ -1,8 +1,8 @@
 # RoadGuard AI
 
-An educational computer vision project for detecting **road cracks** and **potholes** in images, recorded videos, and a live camera stream. It includes a Streamlit interface, a FastAPI endpoint, YOLOv8 training utilities, and a clearly labelled OpenCV demo fallback.
+An educational computer vision project for detecting **potholes**, **longitudinal cracks**, **transverse cracks**, and **alligator cracking** in images, recorded videos, and a live camera stream. It includes a Streamlit interface, a FastAPI endpoint, YOLO training utilities, and a clearly labelled OpenCV demo fallback.
 
-The repository includes `models/road_damage_yolo26s.pt` as its default detector and retains `models/best.pt` as a baseline fallback. The candidate model uses four RDD classes mapped to the app categories: D00/D10/D20 to cracks and D40 to potholes. See [README_AR.md](README_AR.md) for the Arabic guide and [the project report](docs/PROJECT_REPORT_AR.md) for the experiment details.
+The repository includes `models/road_damage_yolo26s.pt` as its default detector and retains the project's two-class `models/best.pt` as a fallback. The default model's four labels remain distinct in the app: D00 longitudinal crack, D10 transverse crack, D20 alligator cracking, and D40 pothole. The included converter and short baseline-training path still merge the three crack types into one class; see the Arabic guide before training that fallback. See [README_AR.md](README_AR.md) and [the project report](docs/PROJECT_REPORT_AR.md) for details.
 
 > This is a college prototype, not a road-safety or infrastructure inspection system. Its baseline scores are low and detections need human review.
 

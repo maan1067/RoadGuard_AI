@@ -16,6 +16,15 @@ MODEL_PATH = CANDIDATE_MODEL_PATH if CANDIDATE_MODEL_PATH.exists() else BASELINE
 MODEL_NAME = "YOLO26s RDD-FRDC" if MODEL_PATH == CANDIDATE_MODEL_PATH else "YOLOv8 baseline"
 DEFAULT_CONFIDENCE = 0.15 if MODEL_PATH == CANDIDATE_MODEL_PATH else 0.35
 CLASS_NAMES = {0: "pothole", 1: "crack"}
+DETAILED_DAMAGE_CLASSES = ("pothole", "longitudinal_crack", "transverse_crack", "alligator_crack")
+ACTIVE_CLASS_KEYS = (DETAILED_DAMAGE_CLASSES if MODEL_PATH == CANDIDATE_MODEL_PATH
+                     else ("pothole", "crack"))
+
+
+def class_keys_for_engine(engine: str) -> tuple[str, ...]:
+    if engine == "opencv" or (engine == "auto" and not MODEL_PATH.exists()):
+        return "pothole", "crack"
+    return ACTIVE_CLASS_KEYS
 
 
 @lru_cache(maxsize=2)
@@ -51,8 +60,14 @@ def _decode_yolo_result(result: Any, image: Image.Image) -> list[dict[str, Any]]
         normalized = name.lower()
         if "pothole" in normalized or "d40" in normalized:
             label = "pothole"
-        elif "crack" in normalized or any(code in normalized for code in ("d00", "d10", "d20")):
-            label = "crack"
+        elif "longitudinal" in normalized or "d00" in normalized:
+            label = "longitudinal_crack"
+        elif "transverse" in normalized or "d10" in normalized:
+            label = "transverse_crack"
+        elif "alligator" in normalized or "d20" in normalized:
+            label = "alligator_crack"
+        elif "crack" in normalized:
+            label = "crack"  # compatibility with the two-class baseline
         else:
             label = CLASS_NAMES.get(int(class_id), name)
         detections.append(_box(x1, y1, x2, y2, label, float(score), width, height, MODEL_NAME))
@@ -109,7 +124,8 @@ def detect_opencv(image: Image.Image) -> list[dict[str, Any]]:
 
 
 def _prediction_result(image: Image.Image, detections: list[dict[str, Any]], use_yolo: bool) -> dict[str, Any]:
-    summary: dict[str, int] = {name: 0 for name in CLASS_NAMES.values()}
+    class_keys = ACTIVE_CLASS_KEYS if use_yolo else ("pothole", "crack")
+    summary: dict[str, int] = {name: 0 for name in class_keys}
     for item in detections:
         summary[item["label"]] = summary.get(item["label"], 0) + 1
     return {

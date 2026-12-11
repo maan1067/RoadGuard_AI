@@ -7,14 +7,22 @@ from io import BytesIO
 import streamlit as st
 from PIL import Image
 
-from detector import DEFAULT_CONFIDENCE, MODEL_NAME, MODEL_PATH, predict
+from detector import DEFAULT_CONFIDENCE, MODEL_NAME, MODEL_PATH, class_keys_for_engine, predict
 from video_support import live_frame_callback, process_video
 from vision_utils import annotate
 
 st.set_page_config(page_title="RoadGuard AI", page_icon="🛣️", layout="wide")
 
 st.title("🛣️ RoadGuard AI")
-st.caption("نظام تعليمي لاكتشاف الحفر والشقوق في صور وفيديوهات الطرق")
+st.caption("نظام تعليمي لاكتشاف الحفر وأنواع شقوق الطريق")
+
+CLASS_LABELS_AR = {
+    "pothole": "حفر",
+    "longitudinal_crack": "شقوق طولية",
+    "transverse_crack": "شقوق عرضية",
+    "alligator_crack": "تشققات شبكية",
+    "crack": "شقوق (غير محددة)",
+}
 
 with st.sidebar:
     st.header("الإعدادات")
@@ -22,6 +30,7 @@ with st.sidebar:
         "محرك الكشف", ["auto", "yolo", "opencv"],
         format_func=lambda x: {"auto": "تلقائي", "yolo": "YOLO مدرّب", "opencv": "OpenCV تجريبي"}[x],
     )
+    display_class_keys = class_keys_for_engine(engine)
     confidence = st.slider(
         "حد الثقة (YOLO)", 0.05, 0.95, DEFAULT_CONFIDENCE if MODEL_PATH.exists() else 0.45, 0.05,
         help="رفع الحد يقلل الإنذارات الكاذبة عادةً، لكنه قد يفوّت أضراراً واضحة بصعوبة.",
@@ -48,10 +57,11 @@ if mode == "صورة":
             left.image(image, use_container_width=True)
             right.subheader("نتيجة الكشف")
             right.image(annotate(image, result["detections"]), use_container_width=True)
-            a, b, c = st.columns(3)
-            a.metric("إجمالي المناطق", len(result["detections"]))
-            b.metric("حفر", result["summary"].get("pothole", 0))
-            c.metric("شقوق", result["summary"].get("crack", 0))
+            st.caption("ألوان YOLO26s: الأحمر حفرة، البرتقالي شرخ طولي، الأصفر شرخ عرضي، البنفسجي تشققات شبكية. النموذج القديم يعرض الشقوق عامة بالأخضر.")
+            metrics = st.columns(len(display_class_keys))
+            for column, class_key in zip(metrics, display_class_keys):
+                column.metric(CLASS_LABELS_AR.get(class_key, class_key), result["summary"].get(class_key, 0))
+            st.caption(f"إجمالي المناطق المكتشفة: {len(result['detections'])}")
             st.caption(f"المحرك: {result['engine']}")
             if result["warning"]:
                 st.warning(result["warning"])
@@ -107,14 +117,17 @@ elif mode == "فيديو مسجل":
         if saved and saved["key"] == analysis_key:
             st.subheader("الفيديو بعد الكشف")
             st.video(saved["video_mp4"], format="video/mp4")
+            st.caption("ألوان YOLO26s: الأحمر حفرة، البرتقالي شرخ طولي، الأصفر شرخ عرضي، البنفسجي تشققات شبكية.")
             stats = saved["stats"]
-            a, b, c, d, e = st.columns(5)
-            a.metric("الإطارات المحللة", stats["frames_analyzed"])
-            b.metric("حفر في الإطارات", stats["detections_by_class"].get("pothole", 0))
-            c.metric("شقوق في الإطارات", stats["detections_by_class"].get("crack", 0))
-            d.metric("معدل تشغيل الفيديو", f"{stats['output_fps']} إطار/ث")
-            e.metric("مدة المعالجة", f"{stats['processing_seconds']} ث")
-            st.caption("الأعداد تجمع ظهور الفئة في الإطارات المحللة؛ لا تمثل عدد الحفر أو الشقوق الفريدة.")
+            meta = st.columns(3)
+            meta[0].metric("الإطارات المحللة", stats["frames_analyzed"])
+            meta[1].metric("معدل تشغيل الفيديو", f"{stats['output_fps']} إطار/ث")
+            meta[2].metric("مدة المعالجة", f"{stats['processing_seconds']} ث")
+            class_metrics = st.columns(len(display_class_keys))
+            for column, class_key in zip(class_metrics, display_class_keys):
+                column.metric(f"{CLASS_LABELS_AR.get(class_key, class_key)} في الإطارات",
+                              stats["detections_by_class"].get(class_key, 0))
+            st.caption("الأعداد تجمع ظهور كل نوع في الإطارات المحللة؛ لا تمثل عدد مواقع الضرر الفريدة.")
             st.download_button("تنزيل الفيديو الناتج (MP4)", data=saved["video_mp4"],
                                file_name="roadguard_video_result.mp4", mime="video/mp4")
             with st.expander("عدد المناطق في كل إطار"):
