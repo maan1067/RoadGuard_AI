@@ -60,7 +60,9 @@ if uploaded:
             st.warning(result["warning"])
         with st.expander("تفاصيل الكشف (JSON)"):
             st.json(result)
-        st.download_button("تنزيل الصورة المعلمة", data=BytesIO(annotate(image, result["detections"])).getvalue(),
+        download_image = BytesIO()
+        annotate(image, result["detections"]).save(download_image, format="PNG")
+        st.download_button("تنزيل الصورة المعلمة", data=download_image.getvalue(),
                            file_name="roadguard_result.png", mime="image/png")
     except Exception as exc:
         st.error(f"تعذر تحليل الصورة: {exc}")
