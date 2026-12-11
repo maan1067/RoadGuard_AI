@@ -20,6 +20,7 @@ data/labels/
 
 # Large local test clips (download separately; do not push to GitHub)
 /samples/videos/*.mp4
+/samples/videos/**/*.mp4
 
 # Ultralytics downloads its starting checkpoint into the current directory.
 /yolov8n.pt
